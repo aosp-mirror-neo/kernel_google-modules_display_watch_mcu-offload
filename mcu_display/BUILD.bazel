@@ -37,7 +37,6 @@ ddk_module(
     ],
     deps = [
         "//private/google-modules/nanohub",
-        "//private/google-modules/nanohub:include_nanohub_headers",
         "//private/msm-google:all_headers",
     ],
 )
