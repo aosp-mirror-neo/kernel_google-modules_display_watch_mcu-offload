@@ -34,9 +34,13 @@ enum mcu_display_mode {
 extern int mcu_display_query_display_state(void);
 
 /**
- * Query the display power state from the MCU, regardless of whether the display is controlled by
- * the MCU.
- */
-extern int mcu_display_query_display_state_no_check(void);
+ * Registration function for panel_power_notifier
+ **/
+extern int mcu_display_register_panel_power_notifier(struct notifier_block *nb);
+
+/**
+ * Unregistration function for panel_power_notifier
+ **/
+extern int mcu_display_unregister_panel_power_notifier(struct notifier_block *nb);
 
 #endif /* _MCU_DISPLAY_EXPORTS_H_ */

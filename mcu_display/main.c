@@ -36,7 +36,7 @@
 struct mcu_display_data {
 	struct device *display_comms_dev;
 	u32 display_select_gpio;
-	bool allow_read_mcu_disp_state_once;
+	struct blocking_notifier_head panel_power_notifier;
 };
 
 static struct class *mcu_display_class;
@@ -48,6 +48,34 @@ static const struct file_operations mcu_display_fops = {
 	.owner = THIS_MODULE,
 };
 
+int mcu_display_register_panel_power_notifier(struct notifier_block *nb) {
+	int rc;
+
+	if (!priv_mcu_display_data) {
+		pr_err("mcu_display: priv_mcu_display_data not ready!\n");
+		return -ENODEV;
+	}
+
+	rc = blocking_notifier_chain_register(&priv_mcu_display_data->panel_power_notifier, nb);
+	pr_info("mcu_display: blocking_notifier_chain_register rc=%d\n", rc);
+	return rc;
+}
+EXPORT_SYMBOL(mcu_display_register_panel_power_notifier);
+
+int mcu_display_unregister_panel_power_notifier(struct notifier_block *nb) {
+	int rc;
+
+	if (!priv_mcu_display_data) {
+		pr_err("mcu_display: priv_mcu_display_data not ready!\n");
+		return -ENODEV;
+	}
+
+	rc = blocking_notifier_chain_unregister(&priv_mcu_display_data->panel_power_notifier, nb);
+	pr_info("mcu_display: blocking_notifier_chain_unregister rc=%d\n", rc);
+	return rc;
+}
+EXPORT_SYMBOL(mcu_display_unregister_panel_power_notifier);
+
 static int mcu_display_query_display_state_internal(enum mcu_display_ownership check_ownership)
 {
 	struct mcu_display_data *pdata = priv_mcu_display_data;
@@ -57,11 +85,6 @@ static int mcu_display_query_display_state_internal(enum mcu_display_ownership c
 
 	if (check_ownership == CHECK_DISPLAY_OWNERSHIP) {
 		if (gpio_get_value(pdata->display_select_gpio) == 1)
-			return MCU_DISPLAY_NONE;
-	} else {
-		if (pdata->allow_read_mcu_disp_state_once)
-			pdata->allow_read_mcu_disp_state_once = false;
-		else
 			return MCU_DISPLAY_NONE;
 	}
 
@@ -74,11 +97,10 @@ int mcu_display_query_display_state(void)
 }
 EXPORT_SYMBOL(mcu_display_query_display_state);
 
-int mcu_display_query_display_state_no_check(void)
+static int mcu_display_query_display_state_no_check(void)
 {
 	return mcu_display_query_display_state_internal(SKIP_DISPLAY_OWNERSHIP_CHECKING);
 }
-EXPORT_SYMBOL(mcu_display_query_display_state_no_check);
 
 static ssize_t display_select_show(struct device *dev, struct device_attribute *attr,
 					   char *buf)
@@ -94,11 +116,11 @@ static ssize_t display_select_store(struct device *dev, struct device_attribute 
 	struct mcu_display_data *pdata = dev_get_drvdata(dev);
 
 	if (value == 0) {
-		pdata->allow_read_mcu_disp_state_once = false;
 		gpio_set_value(pdata->display_select_gpio, 0);
 	} else if (value == 1) {
-		if (gpio_get_value(pdata->display_select_gpio) == 0)
-			pdata->allow_read_mcu_disp_state_once = true;
+		int power_mode = mcu_display_query_display_state_no_check();
+
+		blocking_notifier_call_chain(&pdata->panel_power_notifier, power_mode, NULL);
 		gpio_set_value(pdata->display_select_gpio, 1);
 	}
 	return count;
@@ -200,10 +222,10 @@ static int mcu_display_probe(struct platform_device *pdev)
 	if (ret)
 		goto fail_create_device;
 
-	pdata->allow_read_mcu_disp_state_once = false;
 	priv_mcu_display_data = pdata;
 
 	platform_set_drvdata(pdev, pdata);
+	BLOCKING_INIT_NOTIFIER_HEAD(&pdata->panel_power_notifier);
 	return 0;
 
 fail_create_device:
