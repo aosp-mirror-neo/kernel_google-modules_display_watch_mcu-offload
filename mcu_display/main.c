@@ -35,8 +35,8 @@
 
 struct mcu_display_data {
 	struct device *display_comms_dev;
-	u32 display_select_gpio;
 	struct blocking_notifier_head panel_power_notifier;
+	u32 display_select_gpio;
 };
 
 static struct class *mcu_display_class;
@@ -114,6 +114,10 @@ static ssize_t display_select_store(struct device *dev, struct device_attribute 
 {
 	unsigned long value = simple_strtoul(buf, NULL, 0);
 	struct mcu_display_data *pdata = dev_get_drvdata(dev);
+
+	if (gpio_get_value(pdata->display_select_gpio) == value) {
+		return count;
+	}
 
 	if (value == 0) {
 		gpio_set_value(pdata->display_select_gpio, 0);
