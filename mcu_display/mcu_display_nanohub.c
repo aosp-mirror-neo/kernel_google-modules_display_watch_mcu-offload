@@ -72,7 +72,7 @@ int mcu_display_nanohub_get_display_state(enum mcu_display_ownership check_owner
 	mutex_unlock(&nanohub_display_mutex);
 
 	if (timeout <= 0) {
-		pr_err("mcu_display: failed to query disp, ret = %d\n", timeout);
+		pr_err("mcu_display: failed to query disp, ret = %ld\n", timeout);
 		if (timeout == 0)
 			return -ETIMEDOUT;
 		else
